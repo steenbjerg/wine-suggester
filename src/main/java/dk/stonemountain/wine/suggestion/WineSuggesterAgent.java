@@ -17,6 +17,9 @@ public interface WineSuggesterAgent {
     - a dry Riesling from Mosel
     - a Syrah from Northern Rhône
 
+    When you recommend a wine style, always explain the selection in "reason".
+    The reason should briefly describe why the wine style matches the dish, the preferred wine color, and the budget level.
+
     Do not provide:
     - a shop name
     - a producer name

@@ -1,7 +1,5 @@
 package dk.stonemountain.wine.suggestion;
 
-import dk.stonemountain.wine.suggestion.winestorage.WineDTO;
-import dk.stonemountain.wine.suggestion.winestorage.WineStoreClient;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.json.Json;
@@ -13,7 +11,6 @@ import jakarta.json.JsonValue;
 import java.io.StringReader;
 import java.util.List;
 import java.util.Locale;
-import org.eclipse.microprofile.rest.client.inject.RestClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -28,15 +25,11 @@ public class WineSuggestionService {
     CollectionWineSuggesterAgent collectionAgent;
 
     @Inject
-    @RestClient
-    WineStoreClient wineStoreClient;
+    CollectionWineToolState collectionWineToolState;
 
     public String suggestWineForDish(String dish, String wineType, String minPrice, String maxPrice) {
-        CollectionFetchResult collection = fetchCollection();
-        LOG.info("Collection: {}", collection);
-
         ExternalWineSuggestion externalSuggestion = suggestExternalWine(dish, wineType, minPrice, maxPrice);
-        CollectionWineSuggestion collectionSuggestion = suggestCollectionWine(dish, wineType, externalSuggestion, collection);
+        CollectionWineSuggestion collectionSuggestion = suggestCollectionWine(dish, wineType, externalSuggestion);
 
         return buildResponseJson(externalSuggestion, collectionSuggestion);
     }
@@ -56,17 +49,8 @@ public class WineSuggestionService {
     private CollectionWineSuggestion suggestCollectionWine(
         String dish,
         String wineType,
-        ExternalWineSuggestion externalSuggestion,
-        CollectionFetchResult collection
+        ExternalWineSuggestion externalSuggestion
     ) {
-        if (collection.fetchError() != null) {
-            return new CollectionWineSuggestion(null, null, collection.fetchError());
-        }
-
-        if (collection.wines().isEmpty()) {
-            return new CollectionWineSuggestion(null, null, "The personal wine collection is empty.");
-        }
-
         if (!externalSuggestion.wineSuggested() || isBlank(externalSuggestion.wine())) {
             return new CollectionWineSuggestion(
                 null,
@@ -76,10 +60,31 @@ public class WineSuggestionService {
         }
 
         try {
+            collectionWineToolState.clear();
             String aiJson = collectionAgent.suggestCollectionWine(
-                buildCollectionRequest(dish, wineType, externalSuggestion, collection.wines())
+                buildCollectionRequest(dish, wineType, externalSuggestion)
             );
             LOG.info("Collection suggestion: {}", aiJson);
+
+            CollectionFetchResult collection = collectionWineToolState.lastFetchResult();
+            LOG.info("Collection fetched via tool for validation: {}", collection);
+
+            if (collection == null) {
+                return new CollectionWineSuggestion(
+                    null,
+                    null,
+                    "No collection wine was selected because the collection lookup tool was not used."
+                );
+            }
+
+            if (collection.fetchError() != null) {
+                return new CollectionWineSuggestion(null, null, collection.fetchError());
+            }
+
+            if (collection.wines().isEmpty()) {
+                return new CollectionWineSuggestion(null, null, "The personal wine collection is empty.");
+            }
+
             CollectionWineSuggestion parsed = parseCollectionSuggestion(aiJson);
             return sanitizeCollectionSuggestion(parsed, collection.wines());
         } catch (Exception e) {
@@ -89,19 +94,6 @@ public class WineSuggestionService {
                 null,
                 "No collection wine was selected because the collection recommendation failed."
             );
-        }
-    }
-
-    private CollectionFetchResult fetchCollection() {
-        try {
-            List<CollectionWineCandidate> wines = wineStoreClient.listWines().stream()
-                .filter(wine -> wine.inStock() == null || wine.inStock() > 0)
-                .map(CollectionWineCandidate::from)
-                .toList();
-            return new CollectionFetchResult(wines, null);
-        } catch (Exception e) {
-            LOG.warn("Unable to fetch personal wine collection", e);
-            return new CollectionFetchResult(List.of(), "The personal wine collection is unavailable right now.");
         }
     }
 
@@ -118,27 +110,19 @@ public class WineSuggestionService {
     private String buildCollectionRequest(
         String dish,
         String wineType,
-        ExternalWineSuggestion externalSuggestion,
-        List<CollectionWineCandidate> wines
+        ExternalWineSuggestion externalSuggestion
     ) {
-        String collectionLines = wines.stream()
-            .map(CollectionWineCandidate::toPromptLine)
-            .reduce((left, right) -> left + "\n" + right)
-            .orElse("- no wines available");
-
         return """
             dish: %s
             preferredWineColor: %s
             externallyRecommendedWineStyle: %s
             reasonForExternalRecommendation: %s
-            collection:
-            %s
+            Use the collection tool to inspect the current available bottles before you answer.
             """.formatted(
             dish,
             wineType,
             externalSuggestion.wine(),
-            externalSuggestion.reason(),
-            collectionLines
+            externalSuggestion.reason()
         );
     }
 
@@ -344,70 +328,6 @@ public class WineSuggestionService {
         return value == null || value.trim().isEmpty();
     }
 
-    private record CollectionFetchResult(List<CollectionWineCandidate> wines, String fetchError) {
-    }
-
-    private record CollectionWineCandidate(
-        Long id,
-        String name,
-        String type,
-        Integer vintage,
-        String country,
-        String region,
-        String grape,
-        Double alcoholPercentage,
-        Double priceDkk,
-        Integer inStock,
-        String note,
-        Integer rating
-    ) {
-        private static CollectionWineCandidate from(WineDTO wine) {
-            return new CollectionWineCandidate(
-                wine.id(),
-                wine.name(),
-                wine.type() == null ? null : wine.type().getOpenApiValue(),
-                wine.vintage(),
-                wine.country() == null ? null : wine.country().getOpenApiValue(),
-                wine.region(),
-                wine.grape(),
-                wine.alcoholPercentage(),
-                wine.salePrice() == null ? null : wine.salePrice().cost(),
-                wine.inStock(),
-                wine.note(),
-                wine.rating()
-            );
-        }
-
-        private String toPromptLine() {
-            return "- id=%s; name=%s; type=%s; vintage=%s; country=%s; region=%s; grape=%s; alcoholPercentage=%s; priceDkk=%s; inStock=%s; note=%s; rating=%s"
-                .formatted(
-                    format(id),
-                    format(name),
-                    format(type),
-                    format(vintage),
-                    format(country),
-                    format(region),
-                    format(grape),
-                    format(alcoholPercentage),
-                    format(priceDkk),
-                    format(inStock),
-                    format(note),
-                    format(rating)
-                );
-        }
-
-        private String format(Object value) {
-            if (value == null) {
-                return "unknown";
-            }
-
-            return value.toString()
-                .replace("\r", " ")
-                .replace("\n", " ")
-                .replace(";", ",")
-                .trim();
-        }
-    }
 
     private record ExternalWineSuggestion(
         boolean wineSuggested,

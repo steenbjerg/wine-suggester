@@ -1,5 +1,6 @@
 # Gradle
 .gradle/
+.gradle-user/
 build/
 
 # Eclipse
@@ -39,3 +40,5 @@ nb-configuration.xml
 /.quarkus/cli/plugins/
 # TLS Certificates
 .certs/
+
+test.json
