@@ -18,7 +18,7 @@ Sample outcome
   "wine": "a Chianti from Toscana based on Sangiovese",
   "reason": "Chianti, made primarily from Sangiovese, pairs well with spaghetti and meatballs due to its bright acidity and red fruit flavors, which complement the tomato sauce and meat. This style fits within your budget range.",
   "nameOfWineInCollection": "Chianti Colli Senesi Castello Romitorio",
-  "idOfWineInCollection": "2",
+  "idOfWineInCollection": 2,
   "reasonForWineInCollection": "This Chianti is made primarily from Sangiovese and is from the Toscana region, making it a perfect match for spaghetti and meatballs due to its bright acidity and red fruit flavors."
 }
 ```

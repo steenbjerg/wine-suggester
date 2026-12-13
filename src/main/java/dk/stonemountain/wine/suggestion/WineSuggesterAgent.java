@@ -29,12 +29,7 @@ public interface WineSuggesterAgent {
 
     If you cannot confidently suggest a suitable wine style, set "wineSuggested" to false and explain why in "reason".
 
-    Always reply ONLY in compact JSON with this schema:
-    {
-      "wineSuggested": boolean,
-      "wine": string | null,
-      "reason": string
-    }
+    Return a valid response matching the ExternalWineSuggestion return type.
     """)
-    String suggestExternalWine(@UserMessage String request);
+    ExternalWineSuggestion suggestExternalWine(@UserMessage String request);
 }

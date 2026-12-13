@@ -8,7 +8,6 @@ import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
 
 @Path("/suggestion")
 @Consumes(MediaType.APPLICATION_JSON)
@@ -19,8 +18,7 @@ public class SuggestionResource {
 
     @GET
     @Path("/")
-    public Response suggest(@NotNull @QueryParam("dish") String dish, @NotNull @QueryParam("wine-type") String type, @NotNull @QueryParam("max-price") String maxPrice, @NotNull @QueryParam("min-price") String minPrice) {
-        String aiJson = suggestionService.suggestWineForDish(dish, type, minPrice, maxPrice);
-        return Response.ok(aiJson).build();
+    public WineSuggestionResponse suggest(@NotNull @QueryParam("dish") String dish, @NotNull @QueryParam("wine-type") String type, @NotNull @QueryParam("max-price") String maxPrice, @NotNull @QueryParam("min-price") String minPrice) {
+        return suggestionService.suggestWineForDish(dish, type, minPrice, maxPrice);
     }
 }

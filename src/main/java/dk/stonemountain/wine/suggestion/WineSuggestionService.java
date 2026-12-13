@@ -2,13 +2,6 @@ package dk.stonemountain.wine.suggestion;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import jakarta.json.Json;
-import jakarta.json.JsonObject;
-import jakarta.json.JsonObjectBuilder;
-import jakarta.json.JsonReader;
-import jakarta.json.JsonString;
-import jakarta.json.JsonValue;
-import java.io.StringReader;
 import java.util.List;
 import java.util.Locale;
 import org.slf4j.Logger;
@@ -27,19 +20,27 @@ public class WineSuggestionService {
     @Inject
     CollectionWineToolState collectionWineToolState;
 
-    public String suggestWineForDish(String dish, String wineType, String minPrice, String maxPrice) {
+    public WineSuggestionResponse suggestWineForDish(String dish, String wineType, String minPrice, String maxPrice) {
         ExternalWineSuggestion externalSuggestion = suggestExternalWine(dish, wineType, minPrice, maxPrice);
         CollectionWineSuggestion collectionSuggestion = suggestCollectionWine(dish, wineType, externalSuggestion);
 
-        return buildResponseJson(externalSuggestion, collectionSuggestion);
+        return new WineSuggestionResponse(
+            externalSuggestion.wineSuggested(),
+            externalSuggestion.wine(),
+            defaultIfBlank(externalSuggestion.reason(), "No reliable external wine suggestion could be produced."),
+            collectionSuggestion.nameOfWineInCollection(),
+            collectionSuggestion.idOfWineInCollection(),
+            defaultIfBlank(collectionSuggestion.reasonForWineInCollection(), "No collection wine was suggested.")
+        );
     }
 
     private ExternalWineSuggestion suggestExternalWine(String dish, String wineType, String minPrice, String maxPrice) {
         try {
-            String aiJson = externalAgent.suggestExternalWine(buildExternalRequest(dish, wineType, minPrice, maxPrice));
-            LOG.info("External suggestion: {}", aiJson);
-            ExternalWineSuggestion parsed = parseExternalSuggestion(aiJson);
-            return sanitizeExternalSuggestion(parsed);
+            ExternalWineSuggestion suggestion = externalAgent.suggestExternalWine(
+                buildExternalRequest(dish, wineType, minPrice, maxPrice)
+            );
+            LOG.info("External suggestion: {}", suggestion);
+            return sanitizeExternalSuggestion(suggestion);
         } catch (Exception e) {
             LOG.warn("Unable to generate external wine suggestion", e);
             return invalidExternalSuggestion("No reliable external wine suggestion could be produced because the external recommendation failed.");
@@ -61,10 +62,10 @@ public class WineSuggestionService {
 
         try {
             collectionWineToolState.clear();
-            String aiJson = collectionAgent.suggestCollectionWine(
+            CollectionWineSuggestion suggestion = collectionAgent.suggestCollectionWine(
                 buildCollectionRequest(dish, wineType, externalSuggestion)
             );
-            LOG.info("Collection suggestion: {}", aiJson);
+            LOG.info("Collection suggestion: {}", suggestion);
 
             CollectionFetchResult collection = collectionWineToolState.lastFetchResult();
             LOG.info("Collection fetched via tool for validation: {}", collection);
@@ -85,8 +86,7 @@ public class WineSuggestionService {
                 return new CollectionWineSuggestion(null, null, "The personal wine collection is empty.");
             }
 
-            CollectionWineSuggestion parsed = parseCollectionSuggestion(aiJson);
-            return sanitizeCollectionSuggestion(parsed, collection.wines());
+            return sanitizeCollectionSuggestion(suggestion, collection.wines());
         } catch (Exception e) {
             LOG.warn("Unable to generate collection wine suggestion", e);
             return new CollectionWineSuggestion(
@@ -126,39 +126,13 @@ public class WineSuggestionService {
         );
     }
 
-    private ExternalWineSuggestion parseExternalSuggestion(String aiJson) {
-        try (JsonReader reader = Json.createReader(new StringReader(aiJson))) {
-            JsonObject json = reader.readObject();
-            return new ExternalWineSuggestion(
-                getBoolean(json, "wineSuggested"),
-                firstNonBlank(getNullableString(json, "wine"), getNullableString(json, "wineType")),
-                defaultIfBlank(getNullableString(json, "reason"), "No reason was provided for the external wine suggestion.")
-            );
-        } catch (Exception e) {
-            LOG.warn("Could not parse external wine suggestion: {}", aiJson, e);
-            return invalidExternalSuggestion("No reliable external wine suggestion could be parsed from the model response.");
-        }
-    }
-
-    private CollectionWineSuggestion parseCollectionSuggestion(String aiJson) {
-        try (JsonReader reader = Json.createReader(new StringReader(aiJson))) {
-            JsonObject json = reader.readObject();
-            return new CollectionWineSuggestion(
-                getNullableString(json, "nameOfWineInCollection"),
-                getNullableLong(json, "idOfWineInCollection"),
-                defaultIfBlank(getNullableString(json, "reasonForWineInCollection"), "No reason was provided for the collection wine suggestion.")
-            );
-        } catch (Exception e) {
-            LOG.warn("Could not parse collection wine suggestion: {}", aiJson, e);
-            return new CollectionWineSuggestion(
-                null,
-                null,
-                "No collection wine was selected because the AI collection recommendation could not be parsed."
-            );
-        }
-    }
-
     private ExternalWineSuggestion sanitizeExternalSuggestion(ExternalWineSuggestion suggestion) {
+        if (suggestion == null) {
+            return invalidExternalSuggestion(
+                "No reliable external wine suggestion could be produced because the model returned no structured response."
+            );
+        }
+
         if (!suggestion.wineSuggested()) {
             return invalidExternalSuggestion(defaultIfBlank(suggestion.reason(), "No reliable external wine suggestion could be produced."));
         }
@@ -182,6 +156,14 @@ public class WineSuggestionService {
         CollectionWineSuggestion suggestion,
         List<CollectionWineCandidate> wines
     ) {
+        if (suggestion == null) {
+            return new CollectionWineSuggestion(
+                null,
+                null,
+                "No collection wine was selected because the AI returned no structured collection suggestion."
+            );
+        }
+
         if (suggestion.idOfWineInCollection() == null && isBlank(suggestion.nameOfWineInCollection())) {
             return new CollectionWineSuggestion(
                 null,
@@ -220,71 +202,11 @@ public class WineSuggestionService {
         return new CollectionWineSuggestion(
             selected.name(),
             selected.id(),
-            defaultIfBlank(suggestion.reasonForWineInCollection(), "Selected from the available collection because it closely matches the recommended wine style.")
+            defaultIfBlank(
+                suggestion.reasonForWineInCollection(),
+                "Selected from the available collection because it closely matches the recommended wine style."
+            )
         );
-    }
-
-    private String buildResponseJson(ExternalWineSuggestion external, CollectionWineSuggestion collection) {
-        JsonObjectBuilder builder = Json.createObjectBuilder()
-            .add("wineSuggested", external.wineSuggested())
-            .add("reason", defaultIfBlank(external.reason(), "No reliable external wine suggestion could be produced."))
-            .add("reasonForWineInCollection", defaultIfBlank(collection.reasonForWineInCollection(), "No collection wine was suggested."));
-
-        addNullableString(builder, "wine", external.wine());
-        addNullableString(builder, "nameOfWineInCollection", collection.nameOfWineInCollection());
-        addNullableString(builder, "idOfWineInCollection", collection.idOfWineInCollection() == null ? null : collection.idOfWineInCollection().toString());
-
-        return builder.build().toString();
-    }
-
-    private void addNullableString(JsonObjectBuilder builder, String fieldName, String value) {
-        if (value == null) {
-            builder.addNull(fieldName);
-        } else {
-            builder.add(fieldName, value);
-        }
-    }
-
-
-    private boolean getBoolean(JsonObject json, String fieldName) {
-        if (!json.containsKey(fieldName) || json.isNull(fieldName)) {
-            return false;
-        }
-
-        JsonValue value = json.get(fieldName);
-        return switch (value.getValueType()) {
-            case TRUE -> true;
-            case FALSE -> false;
-            case STRING -> Boolean.parseBoolean(((JsonString) value).getString());
-            default -> false;
-        };
-    }
-
-    private String getNullableString(JsonObject json, String fieldName) {
-        if (!json.containsKey(fieldName) || json.isNull(fieldName)) {
-            return null;
-        }
-
-        JsonValue value = json.get(fieldName);
-        return switch (value.getValueType()) {
-            case STRING -> ((JsonString) value).getString();
-            case NUMBER, TRUE, FALSE -> value.toString();
-            default -> null;
-        };
-    }
-
-
-    private Long getNullableLong(JsonObject json, String fieldName) {
-        String value = getNullableString(json, fieldName);
-        if (value == null) {
-            return null;
-        }
-
-        try {
-            return Long.parseLong(value);
-        } catch (NumberFormatException e) {
-            return null;
-        }
     }
 
     private boolean containsUrl(String value) {
@@ -312,34 +234,11 @@ public class WineSuggestionService {
         return new ExternalWineSuggestion(false, null, reason);
     }
 
-
     private String defaultIfBlank(String value, String defaultValue) {
         return isBlank(value) ? defaultValue : value.trim();
     }
 
-    private String firstNonBlank(String first, String second) {
-        if (!isBlank(first)) {
-            return first;
-        }
-        return isBlank(second) ? null : second;
-    }
-
     private boolean isBlank(String value) {
         return value == null || value.trim().isEmpty();
-    }
-
-
-    private record ExternalWineSuggestion(
-        boolean wineSuggested,
-        String wine,
-        String reason
-    ) {
-    }
-
-    private record CollectionWineSuggestion(
-        String nameOfWineInCollection,
-        Long idOfWineInCollection,
-        String reasonForWineInCollection
-    ) {
     }
 }

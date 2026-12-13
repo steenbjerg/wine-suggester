@@ -23,18 +23,13 @@ public interface CollectionWineSuggesterAgent {
 
     Important rules:
     - Only select a bottle if the tool result contains a sufficiently close match to the externally recommended wine style.
-    - If there is no sufficiently close match in the collection, set both collection fields to null and explain why.
-    - If the tool returns a fetchError, set both collection fields to null and explain that the collection is unavailable.
-    - If the tool returns an empty wines list, set both collection fields to null and explain that the collection is empty.
+    - If there is no sufficiently close match in the collection, set the collection wine name and id to null and explain why.
+    - If the tool returns a fetchError, set the collection wine name and id to null and explain that the collection is unavailable.
+    - If the tool returns an empty wines list, set the collection wine name and id to null and explain that the collection is empty.
     - Never choose a "best available anyway" bottle just because the collection is non-empty.
     - Never invent a wine, never change an id, and never use a wine that is not present in the tool result.
 
-    Always reply ONLY in compact JSON with this schema:
-    {
-      "nameOfWineInCollection": string | null,
-      "idOfWineInCollection": number | null,
-      "reasonForWineInCollection": string
-    }
+    Return a valid response matching the CollectionWineSuggestion return type.
     """)
-    String suggestCollectionWine(@UserMessage String request);
+    CollectionWineSuggestion suggestCollectionWine(@UserMessage String request);
 }
