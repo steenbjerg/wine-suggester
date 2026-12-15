@@ -1,11 +1,11 @@
 package dk.stonemountain.wine.suggestion;
 
+import jakarta.json.bind.annotation.JsonbProperty;
+
 public record WineSuggestionResponse(
-    boolean wineSuggested,
-    String wine,
-    String reason,
-    String nameOfWineInCollection,
-    Long idOfWineInCollection,
-    String reasonForWineInCollection
+    @JsonbProperty("collection-wine")
+    CollectionWineSuggestion collectionWine,
+    @JsonbProperty("wine-suggestion")
+    ExternalWineSuggestion wineSuggestion
 ) {
 }

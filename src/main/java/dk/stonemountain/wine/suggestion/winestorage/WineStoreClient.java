@@ -21,6 +21,8 @@ import jakarta.ws.rs.core.MediaType;
 
 @Path("/wines")
 @RegisterRestClient(configKey = "wine-store")
+@RegisterProvider(WineStoreJsonbClientMessageBodyReader.class)
+@RegisterProvider(WineStoreJsonbClientMessageBodyWriter.class)
 @Consumes(MediaType.APPLICATION_JSON)
 @Produces(MediaType.APPLICATION_JSON)
 @RegisterProvider(WineStoreClient.LoggingClientRequestFilter.class)

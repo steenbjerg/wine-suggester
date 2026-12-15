@@ -1,11 +1,12 @@
 package dk.stonemountain.wine.suggestion;
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import jakarta.json.bind.annotation.JsonbProperty;
 
-@JsonIgnoreProperties(ignoreUnknown = true)
 public record CollectionWineSuggestion(
-    String nameOfWineInCollection,
-    Long idOfWineInCollection,
-    String reasonForWineInCollection
+    @JsonbProperty("wine-name")
+    String wineName,
+    @JsonbProperty("wine-id")
+    Long wineId,
+    String reason
 ) {
 }

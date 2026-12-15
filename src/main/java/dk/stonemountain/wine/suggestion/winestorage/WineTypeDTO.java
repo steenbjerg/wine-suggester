@@ -3,9 +3,9 @@ package dk.stonemountain.wine.suggestion.winestorage;
 import java.util.Arrays;
 import java.util.Optional;
 
-import com.fasterxml.jackson.annotation.JsonCreator;
-import com.fasterxml.jackson.annotation.JsonValue;
+import jakarta.json.bind.annotation.JsonbTypeAdapter;
 
+@JsonbTypeAdapter(WineTypeJsonbAdapter.class)
 public enum WineTypeDTO {
     RED("red"),
     WHITE("white");
@@ -16,7 +16,6 @@ public enum WineTypeDTO {
         this.openApiValue = openApiValue;
     }
 
-    @JsonValue
     public String getOpenApiValue() {
         return openApiValue;
     }
@@ -27,7 +26,6 @@ public enum WineTypeDTO {
             .findFirst();
     }
 
-    @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
     public static WineTypeDTO fromOpenApiValue(String value) {
         return WineTypeDTO.getByOpenApiValue(value)
             .orElseThrow(() -> new IllegalArgumentException("unknown wine type value " + value));

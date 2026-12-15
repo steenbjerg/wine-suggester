@@ -24,14 +24,7 @@ public class WineSuggestionService {
         ExternalWineSuggestion externalSuggestion = suggestExternalWine(dish, wineType, minPrice, maxPrice);
         CollectionWineSuggestion collectionSuggestion = suggestCollectionWine(dish, wineType, externalSuggestion);
 
-        return new WineSuggestionResponse(
-            externalSuggestion.wineSuggested(),
-            externalSuggestion.wine(),
-            defaultIfBlank(externalSuggestion.reason(), "No reliable external wine suggestion could be produced."),
-            collectionSuggestion.nameOfWineInCollection(),
-            collectionSuggestion.idOfWineInCollection(),
-            defaultIfBlank(collectionSuggestion.reasonForWineInCollection(), "No collection wine was suggested.")
-        );
+        return new WineSuggestionResponse(collectionSuggestion, externalSuggestion);
     }
 
     private ExternalWineSuggestion suggestExternalWine(String dish, String wineType, String minPrice, String maxPrice) {
@@ -164,12 +157,12 @@ public class WineSuggestionService {
             );
         }
 
-        if (suggestion.idOfWineInCollection() == null && isBlank(suggestion.nameOfWineInCollection())) {
+        if (suggestion.wineId() == null && isBlank(suggestion.wineName())) {
             return new CollectionWineSuggestion(
                 null,
                 null,
                 defaultIfBlank(
-                    suggestion.reasonForWineInCollection(),
+                    suggestion.reason(),
                     "No sufficiently close match to the recommended wine style was found in the collection."
                 )
             );
@@ -177,16 +170,16 @@ public class WineSuggestionService {
 
         CollectionWineCandidate selected = null;
 
-        if (suggestion.idOfWineInCollection() != null) {
+        if (suggestion.wineId() != null) {
             selected = wines.stream()
-                .filter(wine -> suggestion.idOfWineInCollection().equals(wine.id()))
+                .filter(wine -> suggestion.wineId().equals(wine.id()))
                 .findFirst()
                 .orElse(null);
         }
 
-        if (selected == null && !isBlank(suggestion.nameOfWineInCollection())) {
+        if (selected == null && !isBlank(suggestion.wineName())) {
             selected = wines.stream()
-                .filter(wine -> normalizeWineName(wine.name()).equals(normalizeWineName(suggestion.nameOfWineInCollection())))
+                .filter(wine -> normalizeWineName(wine.name()).equals(normalizeWineName(suggestion.wineName())))
                 .findFirst()
                 .orElse(null);
         }
@@ -203,7 +196,7 @@ public class WineSuggestionService {
             selected.name(),
             selected.id(),
             defaultIfBlank(
-                suggestion.reasonForWineInCollection(),
+                suggestion.reason(),
                 "Selected from the available collection because it closely matches the recommended wine style."
             )
         );
