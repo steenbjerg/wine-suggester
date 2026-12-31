@@ -2,6 +2,8 @@ package dk.stonemountain.wine.suggestion;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Locale;
 import org.slf4j.Logger;
@@ -20,18 +22,16 @@ public class WineSuggestionService {
     @Inject
     CollectionWineToolState collectionWineToolState;
 
-    public WineSuggestionResponse suggestWineForDish(String dish, String wineType, String minPrice, String maxPrice) {
+    public WineSuggestionResponse suggestWineForDish(String dish, SuggestionResource.WineType wineType, BigDecimal minPrice, BigDecimal maxPrice) {
         ExternalWineSuggestion externalSuggestion = suggestExternalWine(dish, wineType, minPrice, maxPrice);
         CollectionWineSuggestion collectionSuggestion = suggestCollectionWine(dish, wineType, externalSuggestion);
 
         return new WineSuggestionResponse(collectionSuggestion, externalSuggestion);
     }
 
-    private ExternalWineSuggestion suggestExternalWine(String dish, String wineType, String minPrice, String maxPrice) {
+    private ExternalWineSuggestion suggestExternalWine(String dish, SuggestionResource.WineType wineType, BigDecimal minPrice, BigDecimal maxPrice) {
         try {
-            ExternalWineSuggestion suggestion = externalAgent.suggestExternalWine(
-                buildExternalRequest(dish, wineType, minPrice, maxPrice)
-            );
+            ExternalWineSuggestion suggestion = externalAgent.suggestExternalWine(buildExternalRequest(dish, wineType, minPrice, maxPrice));
             LOG.info("External suggestion: {}", suggestion);
             return sanitizeExternalSuggestion(suggestion);
         } catch (Exception e) {
@@ -40,10 +40,7 @@ public class WineSuggestionService {
         }
     }
 
-    private CollectionWineSuggestion suggestCollectionWine(
-        String dish,
-        String wineType,
-        ExternalWineSuggestion externalSuggestion
+    private CollectionWineSuggestion suggestCollectionWine(String dish, SuggestionResource.WineType wineType, ExternalWineSuggestion externalSuggestion
     ) {
         if (!externalSuggestion.wineSuggested() || isBlank(externalSuggestion.wine())) {
             return new CollectionWineSuggestion(
@@ -55,9 +52,7 @@ public class WineSuggestionService {
 
         try {
             collectionWineToolState.clear();
-            CollectionWineSuggestion suggestion = collectionAgent.suggestCollectionWine(
-                buildCollectionRequest(dish, wineType, externalSuggestion)
-            );
+            CollectionWineSuggestion suggestion = collectionAgent.suggestCollectionWine(buildCollectionRequest(dish, wineType, externalSuggestion));
             LOG.info("Collection suggestion: {}", suggestion);
 
             CollectionFetchResult collection = collectionWineToolState.lastFetchResult();
@@ -90,33 +85,40 @@ public class WineSuggestionService {
         }
     }
 
-    private String buildExternalRequest(String dish, String wineType, String minPrice, String maxPrice) {
+    private String buildExternalRequest(String dish, SuggestionResource.WineType wineType, BigDecimal minPrice, BigDecimal maxPrice) {
         return """
             dish: %s
-            preferredWineColor: %s
+            preferredWineType: %s
             budgetMinDkk: %s
             budgetMaxDkk: %s
             Please suggest a general wine style only, not a specific bottle.
-            """.formatted(dish, wineType, minPrice, maxPrice);
+            """
+            .formatted(
+                dish,
+                wineType != null ? wineType.name().toLowerCase() : "any type",
+                minPrice != null ? String.valueOf(minPrice) : "no lower limit",
+                maxPrice != null ? String.valueOf(maxPrice) : "no upper limit"
+            );
     }
 
     private String buildCollectionRequest(
         String dish,
-        String wineType,
+        SuggestionResource.WineType wineType,
         ExternalWineSuggestion externalSuggestion
     ) {
         return """
             dish: %s
-            preferredWineColor: %s
+            preferredWineType: %s
             externallyRecommendedWineStyle: %s
             reasonForExternalRecommendation: %s
             Use the collection tool to inspect the current available bottles before you answer.
-            """.formatted(
-            dish,
-            wineType,
-            externalSuggestion.wine(),
-            externalSuggestion.reason()
-        );
+            """
+            .formatted(
+                dish,
+                wineType != null ? wineType.name().toLowerCase() : "no preferred wine type",
+                externalSuggestion.wine(),
+                externalSuggestion.reason()
+            );
     }
 
     private ExternalWineSuggestion sanitizeExternalSuggestion(ExternalWineSuggestion suggestion) {

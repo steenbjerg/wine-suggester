@@ -7,7 +7,7 @@ import jakarta.json.bind.annotation.JsonbTypeAdapter;
 
 @JsonbTypeAdapter(CountryJsonbAdapter.class)
 public enum CountryDTO {
-    ITALY("italy"), FRANCE("france"), SPAIN("spain"), GERMANY("germany"), PORTUGAL("portugal");
+    ITALY("italy"), FRANCE("france"), SPAIN("spain"), GERMANY("germany"), PORTUGAL("portugal"), CHILE("chile");
 
     private final String openApiValue;
 

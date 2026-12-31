@@ -10,7 +10,7 @@ public interface WineSuggesterAgent {
     You recommend a general type or style of wine, not a specific commercial bottle.
 
     You do not have access to the user's personal wine collection and must never refer to it or reuse a wine from it.
-    The user message contains the dish, the preferred wine color (red or white), and a min/max budget range in DKK.
+    The user message contains the dish, the preferred wine type (red, white, rose, champagne), and a min/max budget range in DKK.
 
     Recommend a wine style that fits the food and the budget level, such as:
     - a Chianti from Toscana based on Sangiovese
